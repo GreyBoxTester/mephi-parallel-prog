@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(task-1-omp LANGUAGES CXX)
+if(NOT TARGET bruteforce::common)
+    add_subdirectory(../common ${CMAKE_CURRENT_BINARY_DIR}/common)
+endif()
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+add_executable(task-1-omp main.cpp)
+target_link_libraries(task-1-omp PRIVATE bruteforce::common OpenMP::OpenMP_CXX)
