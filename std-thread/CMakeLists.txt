@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(task-4-std-thread LANGUAGES CXX)
+if(NOT TARGET bruteforce::common)
+    add_subdirectory(../common ${CMAKE_CURRENT_BINARY_DIR}/common)
+endif()
+find_package(Threads REQUIRED)
+add_executable(task-4-std-thread main.cpp)
+target_link_libraries(task-4-std-thread PRIVATE bruteforce::common Threads::Threads)
