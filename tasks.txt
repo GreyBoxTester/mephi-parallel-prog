@@ -1,0 +1,86 @@
+Выбрать хеш фукнию длиной строго больше 32 бит (4 байт): MD5, CRC64, SHA1, ...
+CRC32, CRC16,  CRC8, ADLER32 нельзя
+
+И подобрать пароль по введенной хеш-сумме. Для проверки можно использовать cmd5.org и другие ресурсы
+
+A - номер группы
+B - ваш номер внутри группы
+X = A+B
+ M = (X%7)+3 - количество потоков/процессов (SM-блоков для CUDA)
+ X % 3
+  0 => пароль 9 цифрр
+  1 => пароль 8 маленьких латинских букв
+  2 => пароль 7 цифр и больших и маленьких латинских букв
+
+0. 5_brute [till 2026-09-29 06:00]
+
+1. 5_omp [till 2026-09-29 06:00]
+1a. bonus_10_omp_correct_thread_number_and_direction
+
+2. CreateThread [till 2026-09-29 06:00]
+2a. TlsSetValue / TlsGetValue
+2b. HeapCreate / HeapAlloc
+2c. CriticalSection
+2d. Interlocked...
+2e. CreateEvent
+2f. CreateMutex
+2g. CreateSemaphore
+
+3. pthread_create [till 2026-10-06 06:00]
+3a. pthread_mutex_lock
+
+4. std::thread [till 2026-10-06 06:00]
+4a. std::mutex
+
+5. CreateProcess [till 2026-10-13 06:00]
+5a. CreatePipe
+5a2. CreateNamedPipe
+5a3. AnonymousPipeServerStream
+5b. socket / listen / connect - tcp server/client
+5c. WriteProcessMemory / ReadProcessMemory
+5c2. CreateEvent("Global\\")
+5d. MapViewOfFile
+5e. SMB/share - несколько компьютеров (psexec.exe, wmic, ...) 
+5e2. запустить процессы из-под другого пользователя
+5f. DDE
+5g. SendMessage / PeekMessage
+5g2. SendMessage / PeekMessage with filter
+5h. CreateMutex
+5i. CreateSemaphore
+5j. text files
+5k. SharedMemory
+5l. Сделать постоянный адрес загрузки приложения // relocs disable
+5m. Узнать base address в дочернем процесс
+5n. #pragma comment(linker, "/SECTION:.shared,RWS") / #pragma data_seg(".shared")
+5o. boost::shared_memory_object
+5p. windows_shared_memory
+
+6. fork
+6a. mkfifo
+6a2. pipe
+6b. socket / listen / connect - tcp server/client
+6c. signal
+6d. text files
+6e. shm_open
+6f. msgget
+6g. mmap(NULL, sizeof(global_data), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+6h. pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED);
+6i. socket_unix
+
+7. MPI_2
+7a. Isend (асинхронность)
+
+8. MPI_collective
+8a. Свой коммутатор
+8b. Группы
+8c. Свой тип данных
+8d. Своя топология
+8e. MPI_Comm_split
+
+9. cuda (10)
+9a. CudaMemcpyToSymbol
+9b. __shared__
+
+мои доп задания и хеш функция 
+crc64
+номар в группе 10
