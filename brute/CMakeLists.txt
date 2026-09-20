@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(task-0-brute LANGUAGES CXX)
+if(NOT TARGET bruteforce::common)
+    add_subdirectory(../common ${CMAKE_CURRENT_BINARY_DIR}/common)
+endif()
+add_executable(task-0-brute main.cpp)
+target_link_libraries(task-0-brute PRIVATE bruteforce::common)
