@@ -11,7 +11,11 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#if defined(__CUDACC__)
+#include <cuda/std/string_view>
+#else
 #include <string_view>
+#endif
 #include <utility>
 
 namespace bruteforce {
@@ -21,7 +25,11 @@ constexpr int32_t worker_count = 4;
 constexpr int32_t password_length = 7;
 constexpr uint32_t digit_count = 10;
 constexpr uint32_t uppercase_count = 26;
+#if defined(__CUDACC__)
+constexpr cuda::std::string_view alphabet =
+#else
 constexpr std::string_view alphabet =
+#endif
     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 struct Config {

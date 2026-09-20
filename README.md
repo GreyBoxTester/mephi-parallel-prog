@@ -1,0 +1,35 @@
+# CRC64 password search tasks
+
+Each executable accepts a CRC64/ECMA-182 checksum in hexadecimal:
+
+```sh
+cmake -S . -B build
+cmake --build build
+./build/brute/task-0-brute 48d2f572eeb5e62b
+```
+
+This project is fixed to four workers and seven-character passwords using
+`0-9A-Za-z`. The example checksum belongs to `0000000`.
+
+| Task | Executable | Platform |
+| --- | --- | --- |
+| 0 brute force | `task-0-brute` | Any C++23 compiler |
+| 1 OpenMP | `task-1-omp` | OpenMP |
+| 2 CreateThread | `task-2-create-thread` | Windows |
+| 3 pthread | `task-3-pthread` | POSIX |
+| 4 std::thread | `task-4-std-thread` | Any C++23 compiler |
+| 5 CreateProcess + 5i CreateSemaphore | `task-5-create-process` | Windows |
+| 6 fork + 6h process-shared mutex | `task-6-fork` | POSIX |
+| 7 MPI point-to-point | `task-7-mpi-point` | MPI |
+| 8 MPI collective | `task-8-mpi-collective` | MPI |
+| 9 CUDA | `cuda-crc64-bruteforce` | CUDA toolkit and GPU |
+
+MPI programs require exactly four processes:
+
+```sh
+mpirun -n 4 ./build/mpi-point/task-7-mpi-point 48d2f572eeb5e62b
+mpirun -n 4 ./build/mpi-collective/task-8-mpi-collective 48d2f572eeb5e62b
+```
+
+CUDA is disabled by default. Enable it with `-DBUILD_CUDA=ON` when configuring
+with an installed CUDA toolkit. On Linux, Windows-only targets are excluded.

@@ -7,9 +7,11 @@ endif()
 
 if(BUILD_CUDA)
     enable_language(CUDA)
-    file(GLOB CUDA_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cu")
-    add_executable(cuda-crc64-bruteforce ${CUDA_SOURCES})
-    target_link_libraries(cuda-crc64-bruteforce PRIVATE crc64::crc64)
+    if(NOT TARGET bruteforce::common)
+        add_subdirectory(../common ${CMAKE_CURRENT_BINARY_DIR}/common)
+    endif()
+    add_executable(cuda-crc64-bruteforce main.cu)
+    target_link_libraries(cuda-crc64-bruteforce PRIVATE bruteforce::common)
     set_target_properties(cuda-crc64-bruteforce PROPERTIES
         CXX_STANDARD 23
         CXX_STANDARD_REQUIRED ON
