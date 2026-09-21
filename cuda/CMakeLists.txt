@@ -10,11 +10,8 @@ if(BUILD_CUDA)
         string(APPEND CMAKE_CUDA_FLAGS " -U_GNU_SOURCE -D_XOPEN_SOURCE=700")
     endif()
     enable_language(CUDA)
-    if(NOT TARGET bruteforce::common)
-        add_subdirectory(../common ${CMAKE_CURRENT_BINARY_DIR}/common)
-    endif()
     add_executable(cuda-crc64-bruteforce main.cu)
-    target_link_libraries(cuda-crc64-bruteforce PRIVATE bruteforce::common)
+    target_link_libraries(cuda-crc64-bruteforce PRIVATE crc64::crc64)
     set_target_properties(cuda-crc64-bruteforce PROPERTIES
         CXX_STANDARD 23
         CXX_STANDARD_REQUIRED ON
