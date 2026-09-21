@@ -31,5 +31,14 @@ mpirun -n 4 ./build/mpi-point/task-7-mpi-point 48d2f572eeb5e62b
 mpirun -n 4 ./build/mpi-collective/task-8-mpi-collective 48d2f572eeb5e62b
 ```
 
-CUDA is disabled by default. Enable it with `-DBUILD_CUDA=ON` when configuring
-with an installed CUDA toolkit. On Linux, Windows-only targets are excluded.
+CUDA is disabled by default. The GeForce 940MX build uses CUDA 12.8, GCC 14 and
+compute capability 5.0:
+
+```sh
+cmake -S . -B build -DBUILD_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=50 \
+  -DCMAKE_CXX_COMPILER=/usr/bin/g++-14 \
+  -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-14
+cmake --build build --target cuda-crc64-bruteforce
+```
+
+On Linux, Windows-only targets are excluded.

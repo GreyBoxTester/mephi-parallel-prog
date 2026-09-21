@@ -1,6 +1,6 @@
 #include "bruteforce.h"
 
-#include <cuda/atomic>
+#include <cuda/std/array>
 #include <cuda_runtime.h>
 
 #include <stdexcept>
@@ -8,35 +8,38 @@
 __constant__ crc64::Crc64 device_crc;
 constexpr uint32_t cuda_threads_per_block = 256;
 
-__device__ uint8_t symbol(uint32_t digit) {
-    if (digit < bruteforce::digit_count) {
-        return (uint8_t)('0' + digit);
-    }
-    if (digit < bruteforce::digit_count + bruteforce::uppercase_count) {
-        return (uint8_t)('A' + digit - bruteforce::digit_count);
-    }
-    return (uint8_t)('a' + digit - bruteforce::digit_count - bruteforce::uppercase_count);
-}
+__constant__ cuda::std::array alphabet{
+    (uint8_t)'0', (uint8_t)'1', (uint8_t)'2', (uint8_t)'3', (uint8_t)'4',
+    (uint8_t)'5', (uint8_t)'6', (uint8_t)'7', (uint8_t)'8', (uint8_t)'9',
+    (uint8_t)'A', (uint8_t)'B', (uint8_t)'C', (uint8_t)'D', (uint8_t)'E',
+    (uint8_t)'F', (uint8_t)'G', (uint8_t)'H', (uint8_t)'I', (uint8_t)'J',
+    (uint8_t)'K', (uint8_t)'L', (uint8_t)'M', (uint8_t)'N', (uint8_t)'O',
+    (uint8_t)'P', (uint8_t)'Q', (uint8_t)'R', (uint8_t)'S', (uint8_t)'T',
+    (uint8_t)'U', (uint8_t)'V', (uint8_t)'W', (uint8_t)'X', (uint8_t)'Y',
+    (uint8_t)'Z', (uint8_t)'a', (uint8_t)'b', (uint8_t)'c', (uint8_t)'d',
+    (uint8_t)'e', (uint8_t)'f', (uint8_t)'g', (uint8_t)'h', (uint8_t)'i',
+    (uint8_t)'j', (uint8_t)'k', (uint8_t)'l', (uint8_t)'m', (uint8_t)'n',
+    (uint8_t)'o', (uint8_t)'p', (uint8_t)'q', (uint8_t)'r', (uint8_t)'s',
+    (uint8_t)'t', (uint8_t)'u', (uint8_t)'v', (uint8_t)'w', (uint8_t)'x',
+    (uint8_t)'y', (uint8_t)'z'};
 
 __global__ void search_kernel(uint64_t target, uint32_t* found, uint64_t* result) {
-    cuda::atomic_ref<uint32_t, cuda::thread_scope_device> found_ref(*found);
     const uint64_t begin = bruteforce::search_space * blockIdx.x / gridDim.x;
     const uint64_t end = bruteforce::search_space * (blockIdx.x + 1) / gridDim.x;
     for (uint64_t i = begin + threadIdx.x; i < end; i += blockDim.x) {
-        if (found_ref.load() != 0) {
+        if (atomicAdd(found, (uint32_t)0) != 0) {
             return;
         }
         uint8_t password[bruteforce::password_length];
         uint64_t value = i;
         for (int32_t j = bruteforce::password_length; j > 0; j--) {
-            password[j - 1] = symbol((uint32_t)(value % bruteforce::alphabet.size()));
-            value /= bruteforce::alphabet.size();
+            password[j - 1] = alphabet[value % alphabet.size()];
+            value /= alphabet.size();
         }
         if (device_crc.compute(password, bruteforce::password_length) == target) {
-            uint32_t expected = 0;
-            if (found_ref.compare_exchange_strong(expected, 1)) {
+            if (atomicCAS(found, (uint32_t)0, (uint32_t)1) == 0) {
                 *result = i;
-                found_ref.store(2);
+                atomicExch(found, (uint32_t)2);
             }
             return;
         }

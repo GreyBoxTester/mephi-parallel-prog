@@ -2,40 +2,34 @@
 
 #include "crc64.h"
 
-#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
-#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
-#if defined(__CUDACC__)
-#include <cuda/std/string_view>
-#else
 #include <string_view>
-#endif
 #include <utility>
+
+#if !defined(__CUDACC__)
+#include <atomic>
+#include <mutex>
+#endif
 
 namespace bruteforce {
 
 constexpr uint64_t search_space = 3521614606208ULL;
 constexpr int32_t worker_count = 4;
 constexpr int32_t password_length = 7;
-constexpr uint32_t digit_count = 10;
-constexpr uint32_t uppercase_count = 26;
-#if defined(__CUDACC__)
-constexpr cuda::std::string_view alphabet =
-#else
 constexpr std::string_view alphabet =
-#endif
     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 struct Config {
     uint64_t target;
 };
 
+#if !defined(__CUDACC__)
 struct ThreadResult {
     std::atomic<bool> stop = false;
     std::mutex mutex;
@@ -54,6 +48,7 @@ struct ThreadResult {
         return index;
     }
 };
+#endif
 
 inline Config parse(int argc, char** argv) {
     if (argc != 2) {
