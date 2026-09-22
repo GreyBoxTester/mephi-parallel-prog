@@ -3,6 +3,7 @@ project(mephi-parallel-prog LANGUAGES NONE)
 
 add_subdirectory(crc64)
 add_subdirectory(common)
+add_subdirectory(hash-gen)
 add_subdirectory(brute)
 add_subdirectory(omp)
 add_subdirectory(win-thread)

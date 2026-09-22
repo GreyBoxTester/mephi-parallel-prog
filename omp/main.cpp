@@ -1,5 +1,5 @@
 #include "crc64.h"
-#include "search_config.h"
+#include "SearchConfig.h"
 
 #include <cstdint>
 #include <iostream>
@@ -23,15 +23,17 @@ int main(int argc, char** argv) {
         );
         parser.parse(argc, (const char**)argv);
         search::validate(config);
+
         const crc64::Crc64 crc = crc64::Crc64::make();
+
         std::optional<uint64_t> result;
         bool stop = false;
         bool wrongThreadCount = false;
         omp_set_dynamic(0);
-#pragma omp parallel num_threads(config.workerCount)
+        #pragma omp parallel num_threads(config.workerCount)
         {
             if (omp_get_num_threads() != config.workerCount) {
-#pragma omp atomic write
+                #pragma omp atomic write
                 wrongThreadCount = true;
             } else {
                 const int32_t worker = (int32_t)omp_get_thread_num();
@@ -41,7 +43,7 @@ int main(int argc, char** argv) {
                 for (uint64_t i = begin; i < end; i++) {
                     if (i % stopCheckInterval == 0) {
                         bool stopped = false;
-#pragma omp atomic read
+                        #pragma omp atomic read
                         stopped = stop;
                         if (stopped) {
                             break;
@@ -53,13 +55,13 @@ int main(int argc, char** argv) {
                         value /= config.alphabet.size();
                     }
                     if (crc.compute(password.data(), password.size()) == config.target) {
-#pragma omp critical
+                        #pragma omp critical
                         {
                             if (!result) {
                                 result = i;
                             }
                         }
-#pragma omp atomic write
+                        #pragma omp atomic write
                         stop = true;
                         break;
                     }

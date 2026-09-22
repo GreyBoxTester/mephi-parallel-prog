@@ -1,4 +1,4 @@
-#include "search_config.h"
+#include "SearchConfig.h"
 
 #include <charconv>
 #include <limits>

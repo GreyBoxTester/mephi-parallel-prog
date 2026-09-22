@@ -62,10 +62,13 @@ int main(int argc, char** argv) {
         );
         parser.parse(argc, (const char**)argv);
         search::validate(config);
+        
         const crc64::Crc64 crc = crc64::Crc64::make();
+        
         std::optional<uint64_t> result;
         CRITICAL_SECTION criticalSection;
         InitializeCriticalSection(&criticalSection);
+        
         HANDLE stopEvent = CreateEventA(nullptr, TRUE, FALSE, nullptr);
         if (!stopEvent) {
             DeleteCriticalSection(&criticalSection);
@@ -83,9 +86,11 @@ int main(int argc, char** argv) {
             }
             handles.push_back(handle);
         }
+        
         if (!handles.empty()) {
             WaitForMultipleObjects((DWORD)handles.size(), handles.data(), TRUE, INFINITE);
         }
+
         for (HANDLE handle : handles) {
             CloseHandle(handle);
         }

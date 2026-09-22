@@ -1,5 +1,5 @@
 #include "crc64.h"
-#include "search_config.h"
+#include "SearchConfig.h"
 
 #include <cstdint>
 #include <iostream>
@@ -18,6 +18,7 @@ int main(int argc, char** argv) {
         );
         parser.parse(argc, (const char**)argv);
         search::validate(config);
+
         const crc64::Crc64 crc = crc64::Crc64::make();
         std::optional<uint64_t> result;
         std::string password(config.passwordLength, '\0');
