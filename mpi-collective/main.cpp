@@ -1,81 +1,66 @@
 #include "crc64.h"
+#include "search_config.h"
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <iostream>
 #include <mpi.h>
 #include <optional>
-#include <stdexcept>
 #include <string>
-#include <string_view>
 
-constexpr uint64_t search_space = 3521614606208ULL;
-constexpr int32_t worker_count = 4;
-constexpr int32_t password_length = 7;
-constexpr uint64_t chunk_size = 4096;
-constexpr std::string_view alphabet =
-    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+constexpr uint64_t chunkSize = 4096;
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 2) {
-            throw std::invalid_argument("usage: PROGRAM <crc64-hex>");
-        }
-        size_t parsed = 0;
-        const uint64_t target = std::stoull(argv[1], &parsed, 16);
-        if (argv[1][parsed] != '\0') {
-            throw std::invalid_argument("invalid CRC64 hex value");
-        }
-
+        search::Config config = {};
+        ProgramOptionParser parser(
+            {
+                {"-alphabet", stringCallback(config.alphabet)},
+                {"-length", intCallback(config.passwordLength)},
+            },
+            search::targetCallback(config)
+        );
+        parser.parse(argc, (const char**)argv);
+        search::validate(config);
         MPI_Init(&argc, &argv);
         int rank = 0;
         int size = 0;
         MPI_Comm_rank(MPI_COMM_WORLD, &rank);
         MPI_Comm_size(MPI_COMM_WORLD, &size);
-        if (size != worker_count) {
-            if (rank == 0) {
-                std::cerr << "run with four MPI processes\n";
-            }
-            MPI_Finalize();
-            return 2;
-        }
+        config.workerCount = size;
 
         const crc64::Crc64 crc = crc64::Crc64::make();
-        const uint64_t begin = search_space * (uint64_t)rank / worker_count;
-        const uint64_t end = search_space * (uint64_t)(rank + 1) / worker_count;
-        const uint64_t longest_range =
-            (search_space + worker_count - 1) / worker_count;
-        const uint64_t rounds = (longest_range + chunk_size - 1) / chunk_size;
+        const uint64_t begin = config.searchSpace * (uint64_t)rank / config.workerCount;
+        const uint64_t end = config.searchSpace * (uint64_t)(rank + 1) / config.workerCount;
+        const uint64_t longestRange = (config.searchSpace + config.workerCount - 1) / config.workerCount;
+        const uint64_t rounds = (longestRange + chunkSize - 1) / chunkSize;
         std::optional<uint64_t> result;
+        std::string password(config.passwordLength, '\0');
 
         for (uint64_t round = 0; round < rounds; round++) {
-            const uint64_t first = std::min(begin + round * chunk_size, end);
-            const uint64_t last = std::min(first + chunk_size, end);
+            const uint64_t first = std::min(begin + round * chunkSize, end);
+            const uint64_t last = std::min(first + chunkSize, end);
             std::optional<uint64_t> local;
             for (uint64_t i = first; i < last; i++) {
-                uint8_t password[password_length];
                 uint64_t value = i;
-                for (int32_t j = password_length; j > 0; j--) {
-                    password[j - 1] = (uint8_t)alphabet[value % alphabet.size()];
-                    value /= alphabet.size();
+                for (int32_t j = config.passwordLength; j > 0; j--) {
+                    password[j - 1] = config.alphabet[value % config.alphabet.size()];
+                    value /= config.alphabet.size();
                 }
-                if (crc.compute(password, password_length) == target) {
+                if (crc.compute(password.data(), password.size()) == config.target) {
                     local = i;
                     break;
                 }
             }
 
-            const uint64_t local_found = local ? 1 : 0;
-            uint64_t any_found = 0;
-            MPI_Allreduce(&local_found, &any_found, 1, MPI_UINT64_T, MPI_MAX,
-                MPI_COMM_WORLD);
-            if (any_found) {
-                const uint64_t local_index = local.value_or(0);
-                uint64_t result_index = 0;
-                MPI_Allreduce(&local_index, &result_index, 1, MPI_UINT64_T,
-                    MPI_MAX, MPI_COMM_WORLD);
-                result = result_index;
+            const uint64_t localFound = local ? 1 : 0;
+            uint64_t anyFound = 0;
+            MPI_Allreduce(&localFound, &anyFound, 1, MPI_UINT64_T, MPI_MAX, MPI_COMM_WORLD);
+            if (anyFound) {
+                const uint64_t localIndex = local.value_or(0);
+                uint64_t resultIndex = 0;
+                MPI_Allreduce(&localIndex, &resultIndex, 1, MPI_UINT64_T, MPI_MAX, MPI_COMM_WORLD);
+                result = resultIndex;
                 break;
             }
         }
@@ -84,13 +69,12 @@ int main(int argc, char** argv) {
             if (!result) {
                 std::cout << "Password not found\n";
             } else {
-                uint8_t password[password_length];
                 uint64_t value = *result;
-                for (int32_t i = password_length; i > 0; i--) {
-                    password[i - 1] = (uint8_t)alphabet[value % alphabet.size()];
-                    value /= alphabet.size();
+                for (int32_t i = config.passwordLength; i > 0; i--) {
+                    password[i - 1] = config.alphabet[value % config.alphabet.size()];
+                    value /= config.alphabet.size();
                 }
-                std::cout << std::string((const char*)password, password_length) << '\n';
+                std::cout << password << '\n';
             }
         }
         MPI_Finalize();

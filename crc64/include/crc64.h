@@ -14,29 +14,28 @@ namespace crc64 {
 // CRC-64/ECMA-182: polynomial 0x42F0E1EBA9EA3693, init 0, xorout 0.
 class Crc64 {
 public:
-    uint64_t table[256];
-
     CRC64_HOST_DEVICE static constexpr Crc64 make() noexcept;
 
-    CRC64_HOST_DEVICE uint64_t compute(const uint8_t* data, size_t size) const noexcept {
+    CRC64_HOST_DEVICE uint64_t compute(const char* data, size_t size) const noexcept {
         uint64_t crc = 0;
         for (size_t i = 0; i < size; i++) {
-            crc = (crc << 8) ^ table[(uint8_t)((crc >> 56) ^ data[i])];
+            crc = (crc << 8) ^ table_[(uint8_t)((crc >> 56) ^ (uint8_t)data[i])];
         }
         return crc;
     }
+
+private:
+    uint64_t table_[256];
 };
 
 CRC64_HOST_DEVICE constexpr Crc64 Crc64::make() noexcept {
-    Crc64 result{};
+    Crc64 result = {};
     for (size_t i = 0; i < 256; i++) {
         uint64_t crc = (uint64_t)i << 56;
         for (size_t j = 0; j < 8; j++) {
-            crc = (crc & 0x8000000000000000ULL)
-                ? (crc << 1) ^ 0x42F0E1EBA9EA3693ULL
-                : crc << 1;
+            crc = (crc & 0x8000000000000000ULL) ? (crc << 1) ^ 0x42F0E1EBA9EA3693ULL : crc << 1;
         }
-        result.table[i] = crc;
+        result.table_[i] = crc;
     }
     return result;
 }

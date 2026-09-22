@@ -1,4 +1,5 @@
 #include "crc64.h"
+#include "search_config.h"
 
 #include <pthread.h>
 #include <sys/mman.h>
@@ -6,20 +7,13 @@
 #include <unistd.h>
 
 #include <cstdint>
-#include <cstdlib>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <vector>
 
-constexpr uint64_t search_space = 3521614606208ULL;
-constexpr int32_t worker_count = 4;
-constexpr int32_t password_length = 7;
-constexpr uint64_t stop_check_interval = 4096;
-constexpr std::string_view alphabet =
-    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+constexpr uint64_t stopCheckInterval = 4096;
 
 struct SharedState {
     pthread_mutex_t mutex;
@@ -30,18 +24,19 @@ struct SharedState {
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 2) {
-            throw std::invalid_argument("usage: PROGRAM <crc64-hex>");
-        }
-        size_t parsed = 0;
-        const uint64_t target = std::stoull(argv[1], &parsed, 16);
-        if (argv[1][parsed] != '\0') {
-            throw std::invalid_argument("invalid CRC64 hex value");
-        }
-
+        search::Config config = {};
+        ProgramOptionParser parser(
+            {
+                {"-workers", intCallback(config.workerCount)},
+                {"-alphabet", stringCallback(config.alphabet)},
+                {"-length", intCallback(config.passwordLength)},
+            },
+            search::targetCallback(config)
+        );
+        parser.parse(argc, (const char**)argv);
+        search::validate(config);
         const crc64::Crc64 crc = crc64::Crc64::make();
-        SharedState* state = (SharedState*)mmap(nullptr, sizeof(SharedState),
-            PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+        SharedState* state = (SharedState*)mmap(nullptr, sizeof(SharedState), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
         if (state == MAP_FAILED) {
             throw std::runtime_error("mmap failed");
         }
@@ -62,13 +57,14 @@ int main(int argc, char** argv) {
         pthread_mutexattr_destroy(&attr);
 
         std::vector<pid_t> children;
-        for (int32_t worker = 0; worker < worker_count; worker++) {
+        for (int32_t worker = 0; worker < config.workerCount; worker++) {
             const pid_t pid = fork();
             if (pid == 0) {
-                const uint64_t begin = search_space * worker / worker_count;
-                const uint64_t end = search_space * (worker + 1) / worker_count;
+                const uint64_t begin = config.searchSpace * worker / config.workerCount;
+                const uint64_t end = config.searchSpace * (worker + 1) / config.workerCount;
+                std::string password(config.passwordLength, '\0');
                 for (uint64_t i = begin; i < end; i++) {
-                    if (i % stop_check_interval == 0) {
+                    if (i % stopCheckInterval == 0) {
                         pthread_mutex_lock(&state->mutex);
                         const bool stop = state->stop != 0;
                         pthread_mutex_unlock(&state->mutex);
@@ -76,13 +72,12 @@ int main(int argc, char** argv) {
                             break;
                         }
                     }
-                    uint8_t password[password_length];
                     uint64_t value = i;
-                    for (int32_t j = password_length; j > 0; j--) {
-                        password[j - 1] = (uint8_t)alphabet[value % alphabet.size()];
-                        value /= alphabet.size();
+                    for (int32_t j = config.passwordLength; j > 0; j--) {
+                        password[j - 1] = config.alphabet[value % config.alphabet.size()];
+                        value /= config.alphabet.size();
                     }
-                    if (crc.compute(password, password_length) == target) {
+                    if (crc.compute(password.data(), password.size()) == config.target) {
                         pthread_mutex_lock(&state->mutex);
                         if (!state->found) {
                             state->result = i;
@@ -104,7 +99,7 @@ int main(int argc, char** argv) {
             children.push_back(pid);
         }
 
-        bool failed = children.size() != (size_t)worker_count;
+        bool failed = children.size() != (size_t)config.workerCount;
         for (pid_t pid : children) {
             int status = 0;
             if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) ||
@@ -113,7 +108,8 @@ int main(int argc, char** argv) {
             }
         }
         const std::optional<uint64_t> result = state->found
-            ? std::optional<uint64_t>(state->result) : std::nullopt;
+                                                   ? std::optional<uint64_t>(state->result)
+                                                   : std::nullopt;
         pthread_mutex_destroy(&state->mutex);
         munmap(state, sizeof(SharedState));
         if (failed) {
@@ -123,13 +119,13 @@ int main(int argc, char** argv) {
             std::cout << "Password not found\n";
             return 1;
         }
-        uint8_t password[password_length];
+        std::string password(config.passwordLength, '\0');
         uint64_t value = *result;
-        for (int32_t i = password_length; i > 0; i--) {
-            password[i - 1] = (uint8_t)alphabet[value % alphabet.size()];
-            value /= alphabet.size();
+        for (int32_t i = config.passwordLength; i > 0; i--) {
+            password[i - 1] = config.alphabet[value % config.alphabet.size()];
+            value /= config.alphabet.size();
         }
-        std::cout << std::string((const char*)password, password_length) << '\n';
+        std::cout << password << '\n';
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

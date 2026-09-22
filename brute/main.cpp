@@ -1,39 +1,33 @@
 #include "crc64.h"
+#include "search_config.h"
 
 #include <cstdint>
-#include <cstdlib>
 #include <iostream>
 #include <optional>
-#include <stdexcept>
 #include <string>
-#include <string_view>
-
-constexpr uint64_t search_space = 3521614606208ULL;
-constexpr int32_t password_length = 7;
-constexpr std::string_view alphabet =
-    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 2) {
-            throw std::invalid_argument("usage: PROGRAM <crc64-hex>");
-        }
-        size_t parsed = 0;
-        const uint64_t target = std::stoull(argv[1], &parsed, 16);
-        if (argv[1][parsed] != '\0') {
-            throw std::invalid_argument("invalid CRC64 hex value");
-        }
-
+        search::Config config = {};
+        ProgramOptionParser parser(
+            {
+                {"-alphabet", stringCallback(config.alphabet)},
+                {"-length", intCallback(config.passwordLength)},
+            },
+            search::targetCallback(config)
+        );
+        parser.parse(argc, (const char**)argv);
+        search::validate(config);
         const crc64::Crc64 crc = crc64::Crc64::make();
         std::optional<uint64_t> result;
-        for (uint64_t i = 0; i < search_space; i++) {
-            uint8_t password[password_length];
+        std::string password(config.passwordLength, '\0');
+        for (uint64_t i = 0; i < config.searchSpace; i++) {
             uint64_t value = i;
-            for (int32_t j = password_length; j > 0; j--) {
-                password[j - 1] = (uint8_t)alphabet[value % alphabet.size()];
-                value /= alphabet.size();
+            for (int32_t j = config.passwordLength; j > 0; j--) {
+                password[j - 1] = config.alphabet[value % config.alphabet.size()];
+                value /= config.alphabet.size();
             }
-            if (crc.compute(password, password_length) == target) {
+            if (crc.compute(password.data(), password.size()) == config.target) {
                 result = i;
                 break;
             }
@@ -43,13 +37,12 @@ int main(int argc, char** argv) {
             std::cout << "Password not found\n";
             return 1;
         }
-        uint8_t password[password_length];
         uint64_t value = *result;
-        for (int32_t i = password_length; i > 0; i--) {
-            password[i - 1] = (uint8_t)alphabet[value % alphabet.size()];
-            value /= alphabet.size();
+        for (int32_t i = config.passwordLength; i > 0; i--) {
+            password[i - 1] = config.alphabet[value % config.alphabet.size()];
+            value /= config.alphabet.size();
         }
-        std::cout << std::string((const char*)password, password_length) << '\n';
+        std::cout << password << '\n';
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

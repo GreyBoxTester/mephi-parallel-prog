@@ -4,6 +4,9 @@ project(cuda-crc64-bruteforce LANGUAGES CXX)
 if(NOT TARGET crc64::crc64)
     add_subdirectory(../crc64 ${CMAKE_CURRENT_BINARY_DIR}/crc64)
 endif()
+if(NOT TARGET search::common)
+    add_subdirectory(../common ${CMAKE_CURRENT_BINARY_DIR}/common)
+endif()
 
 if(BUILD_CUDA)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -11,7 +14,7 @@ if(BUILD_CUDA)
     endif()
     enable_language(CUDA)
     add_executable(cuda-crc64-bruteforce main.cu)
-    target_link_libraries(cuda-crc64-bruteforce PRIVATE crc64::crc64)
+    target_link_libraries(cuda-crc64-bruteforce PRIVATE crc64::crc64 search::common)
     set_target_properties(cuda-crc64-bruteforce PROPERTIES
         CXX_STANDARD 23
         CXX_STANDARD_REQUIRED ON
