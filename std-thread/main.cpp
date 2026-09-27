@@ -1,5 +1,5 @@
 #include "crc64.h"
-#include "search_config.h"
+#include "SearchConfig.h"
 
 #include <atomic>
 #include <cstdint>
@@ -25,7 +25,9 @@ int main(int argc, char** argv) {
         );
         parser.parse(argc, (const char**)argv);
         search::validate(config);
+
         const crc64::Crc64 crc = crc64::Crc64::make();
+
         std::atomic<bool> stop = false;
         std::mutex mutex;
         std::optional<uint64_t> result;
@@ -41,11 +43,13 @@ int main(int argc, char** argv) {
                         if (i % stopCheckInterval == 0 && stop.load()) {
                             break;
                         }
+
                         uint64_t value = i;
                         for (int32_t j = config.passwordLength; j > 0; j--) {
                             password[j - 1] = config.alphabet[value % config.alphabet.size()];
                             value /= config.alphabet.size();
                         }
+
                         if (crc.compute(password.data(), password.size()) == config.target) {
                             std::lock_guard lock(mutex);
                             if (!result) {
@@ -64,19 +68,23 @@ int main(int argc, char** argv) {
             }
             throw;
         }
+
         for (std::thread& thread : threads) {
             thread.join();
         }
+
         if (!result) {
             std::cout << "Password not found\n";
             return 1;
         }
+
         std::string password(config.passwordLength, '\0');
         uint64_t value = *result;
         for (int32_t i = config.passwordLength; i > 0; i--) {
             password[i - 1] = config.alphabet[value % config.alphabet.size()];
             value /= config.alphabet.size();
         }
+
         std::cout << password << '\n';
         return 0;
     } catch (const std::exception& error) {

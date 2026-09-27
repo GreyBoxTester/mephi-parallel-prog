@@ -20,6 +20,7 @@ int main(int argc, char** argv) {
         search::validate(config);
 
         const crc64::Crc64 crc = crc64::Crc64::make();
+
         std::optional<uint64_t> result;
         std::string password(config.passwordLength, '\0');
         for (uint64_t i = 0; i < config.searchSpace; i++) {

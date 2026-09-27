@@ -1,5 +1,5 @@
 #include "crc64.h"
-#include "search_config.h"
+#include "SearchConfig.h"
 
 #include <pthread.h>
 
