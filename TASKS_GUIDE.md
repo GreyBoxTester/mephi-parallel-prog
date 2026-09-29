@@ -167,6 +167,15 @@ xorout = 0
 
 `Crc64::make()` один раз создаёт таблицу из 256 элементов. `Crc64::compute()` для каждого символа выполняет одно обращение к таблице вместо восьми отдельных шагов по битам.
 
+Аргументы `compute`:
+
+```cpp
+crc.compute(password.data(), password.size())
+```
+
+- `password.data()` — указатель на первый символ пароля;
+- `password.size()` — количество символов, которые должны участвовать в CRC.
+
 Методы помечаются `__host__ __device__` при компиляции NVCC. Поэтому одна реализация CRC работает на CPU и GPU.
 
 ### Остановка остальных работников
@@ -188,6 +197,14 @@ xorout = 0
 
 Каждый поток использует свой номер как `worker` и получает отдельный диапазон. Проверка `omp_get_num_threads()` реализует дополнительное требование о правильном числе потоков.
 
+В директиве
+
+```cpp
+#pragma omp parallel num_threads(config.workerCount)
+```
+
+`parallel` создаёт параллельную область, а `num_threads(...)` запрашивает конкретное количество потоков для этой области.
+
 Почему нужны разные механизмы:
 
 - для `stop` достаточно атомарного чтения и записи;
@@ -208,6 +225,37 @@ xorout = 0
 - `InitializeCriticalSection`, `EnterCriticalSection`, `LeaveCriticalSection`, `DeleteCriticalSection` защищают результат.
 
 `Worker` передаёт потоку указатели на конфигурацию, CRC, event, critical section и результат. Event создан как manual reset event, поэтому после `SetEvent` его видят все потоки.
+
+### Аргументы WinAPI функций
+
+```cpp
+CreateThread(nullptr, 0, runWorker, &workers[i], 0, nullptr)
+```
+
+1. `nullptr` — стандартные атрибуты безопасности.
+2. `0` — стандартный размер стека.
+3. `runWorker` — функция, с которой начинает работу поток.
+4. `&workers[i]` — пользовательский аргумент функции потока.
+5. `0` — поток запускается сразу, без `CREATE_SUSPENDED`.
+6. `nullptr` — идентификатор потока отдельно сохранять не требуется.
+
+```cpp
+CreateEventA(nullptr, TRUE, FALSE, nullptr)
+```
+
+1. `nullptr` — стандартные атрибуты безопасности.
+2. `TRUE` — manual reset event: после срабатывания остаётся сигнальным.
+3. `FALSE` — начальное состояние несигнальное.
+4. `nullptr` — event не имеет имени и используется только внутри процесса.
+
+```cpp
+WaitForMultipleObjects((DWORD)handles.size(), handles.data(), TRUE, INFINITE)
+```
+
+1. Количество handles.
+2. Указатель на массив handles.
+3. `TRUE` — ждать завершения всех объектов; `FALSE` означало бы ждать любой один.
+4. `INFINITE` — тайм-аут отсутствует.
 
 Что надо знать:
 
@@ -233,6 +281,21 @@ void* runWorker(void* argument);
 ```
 
 Аргумент преобразуется к `Worker*`. Все потоки находятся в одном процессе, поэтому указатели в `Worker` действительны для каждого из них.
+
+```cpp
+pthread_create(&threads[i], nullptr, runWorker, &workers[i])
+```
+
+1. `&threads[i]` — куда записать идентификатор созданного потока.
+2. `nullptr` — стандартные атрибуты потока.
+3. `runWorker` — функция потока.
+4. `&workers[i]` — аргумент, который попадёт в `runWorker(void*)`.
+
+```cpp
+pthread_join(threads[i], nullptr)
+```
+
+Первый аргумент задаёт ожидаемый поток. Второй мог бы получить значение, возвращённое функцией потока, но программе оно не требуется.
 
 ## Задача 5 — WinAPI CreateProcess и CreateSemaphore
 
@@ -271,6 +334,55 @@ ReleaseSemaphore(semaphore, 1, nullptr)  -> освобождение
 
 Под семафором проверяются и изменяются `stop`, `found` и `result`.
 
+### Аргументы функций общей памяти и процессов
+
+```cpp
+CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(SharedState), mappingName.c_str())
+```
+
+1. `INVALID_HANDLE_VALUE` — mapping размещается в page file, а не поверх обычного файла.
+2. `nullptr` — стандартные атрибуты безопасности.
+3. `PAGE_READWRITE` — страницы разрешено читать и изменять.
+4. `0` — старшие 32 бита размера mapping.
+5. `sizeof(SharedState)` — младшие 32 бита размера.
+6. `mappingName.c_str()` — имя, по которому mapping откроют дочерние процессы.
+
+```cpp
+MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(SharedState))
+```
+
+1. `mapping` — handle объекта общей памяти.
+2. `FILE_MAP_ALL_ACCESS` — доступ на чтение и запись.
+3. `0` — старшие 32 бита смещения.
+4. `0` — младшие 32 бита смещения; отображение начинается с начала.
+5. `sizeof(SharedState)` — размер отображаемой области.
+
+```cpp
+CreateSemaphoreA(nullptr, 1, 1, semaphoreName.c_str())
+```
+
+1. `nullptr` — стандартные атрибуты безопасности.
+2. `1` — начальное значение счётчика.
+3. `1` — максимальное значение счётчика.
+4. Имя, по которому семафор откроют дочерние процессы.
+
+Значения `1, 1` превращают counting semaphore в mutex: одновременно внутрь критической секции проходит только один процесс.
+
+```cpp
+CreateProcessA(path, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &child)
+```
+
+1. `path` — путь к исполняемому файлу.
+2. `command.data()` — изменяемая строка командной строки дочернего процесса.
+3. `nullptr` — стандартные атрибуты безопасности процесса.
+4. `nullptr` — стандартные атрибуты безопасности главного потока.
+5. `FALSE` — handles родителя не наследуются.
+6. `0` — дополнительные флаги создания не нужны.
+7. `nullptr` — наследовать переменные окружения родителя.
+8. `nullptr` — наследовать текущий каталог родителя.
+9. `&startup` — параметры запуска.
+10. `&child` — структура, куда WinAPI запишет handles и идентификаторы процесса и его главного потока.
+
 ## Задача 6 — fork и process-shared pthread mutex
 
 Файл: `fork/main.cpp`.
@@ -294,6 +406,26 @@ pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED);
 Mutex физически находится внутри `SharedState` в общей `mmap` памяти. Поэтому все процессы обращаются к одному объекту синхронизации.
 
 После `fork` каждый ребёнок получает копию обычной памяти родителя, но страницы `MAP_SHARED` остаются общими.
+
+Аргументы `mmap`:
+
+```cpp
+mmap(nullptr, sizeof(SharedState), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0)
+```
+
+1. `nullptr` — адрес выбирает ядро.
+2. `sizeof(SharedState)` — размер области.
+3. `PROT_READ | PROT_WRITE` — разрешены чтение и запись.
+4. `MAP_SHARED` делает изменения видимыми всем процессам; `MAP_ANONYMOUS` означает, что mapping не связан с файлом.
+5. `-1` — файловый дескриптор отсутствует для anonymous mapping.
+6. `0` — смещение в файле; для anonymous mapping не используется.
+
+```cpp
+pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED)
+```
+
+- `&attr` — изменяемый объект атрибутов;
+- `PTHREAD_PROCESS_SHARED` — mutex разрешено использовать разным процессам.
 
 ## Задача 7 — MPI point-to-point
 
@@ -326,6 +458,25 @@ Rank лежит в диапазоне `[0, size)`. В программе rank о
 - `MPI_UINT64_T` — MPI тип для `uint64_t`;
 - tag `0` — сообщение worker → rank 0;
 - tag `1` — ответ rank 0 → worker.
+
+```cpp
+MPI_Send(message.data(), 2, MPI_UINT64_T, destination, 1, MPI_COMM_WORLD)
+```
+
+1. Адрес отправляемого буфера.
+2. Количество элементов в буфере.
+3. Тип одного элемента.
+4. Rank получателя.
+5. Tag сообщения.
+6. Communicator, внутри которого выполняется обмен.
+
+```cpp
+MPI_Recv(received.data(), 2, MPI_UINT64_T, source, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE)
+```
+
+Первые три аргумента описывают принимающий буфер. Затем идут rank отправителя, ожидаемый tag и communicator. Последний аргумент обычно получает структуру `MPI_Status`; `MPI_STATUS_IGNORE` означает, что дополнительная информация о сообщении не нужна.
+
+Сообщение подходит только при совпадении communicator, отправителя, получателя и tag. Tag позволяет различать несколько логических типов сообщений между одной парой процессов.
 
 Сообщение состоит из двух чисел:
 
@@ -362,6 +513,17 @@ MPI_Allreduce(..., MPI_MAX, MPI_COMM_WORLD);
 1. Берёт локальное значение каждого rank.
 2. Объединяет значения операцией `MPI_MAX`.
 3. Отправляет итог каждому rank.
+
+```cpp
+MPI_Allreduce(&localFound, &anyFound, 1, MPI_UINT64_T, MPI_MAX, MPI_COMM_WORLD)
+```
+
+1. `&localFound` — адрес локального входного значения текущего rank.
+2. `&anyFound` — адрес, куда записать общий результат.
+3. `1` — количество элементов.
+4. `MPI_UINT64_T` — тип элемента.
+5. `MPI_MAX` — операция объединения.
+6. `MPI_COMM_WORLD` — communicator, все rank которого участвуют в операции.
 
 После каждого chunk выполняются следующие действия:
 
@@ -442,6 +604,53 @@ for (uint64_t i = begin + threadIdx.x; i < end; i += blockDim.x)
 - `cudaGetLastError` проверяет ошибку запуска kernel;
 - `cudaDeviceSynchronize` ждёт завершения kernel;
 - `cudaFree` освобождает device memory.
+
+Аргументы основных вызовов:
+
+```cpp
+cudaMalloc((void**)&deviceAlphabet, config.alphabet.size())
+```
+
+- первый аргумент — адрес host переменной, куда CUDA запишет device pointer;
+- второй аргумент — количество выделяемых байт.
+
+```cpp
+cudaMemcpy(deviceAlphabet, config.alphabet.data(), config.alphabet.size(), cudaMemcpyHostToDevice)
+```
+
+1. Адрес назначения.
+2. Адрес источника.
+3. Количество байт.
+4. Направление копирования: host → device.
+
+```cpp
+cudaMemcpyToSymbol(deviceCrc, &crc, sizeof(crc))
+```
+
+1. CUDA symbol в constant memory.
+2. Host адрес источника.
+3. Количество копируемых байт.
+
+Запуск kernel:
+
+```cpp
+searchKernel<<<config.workerCount, threadsPerBlock>>>(config.target, config.searchSpace, config.passwordLength, deviceAlphabet, config.alphabet.size(), deviceFound, deviceResult)
+```
+
+Параметры между `<<< >>>` относятся к организации запуска:
+
+1. `config.workerCount` — количество blocks в grid.
+2. `threadsPerBlock` — количество threads в каждом block.
+
+Параметры между обычными скобками передаются в каждый CUDA thread:
+
+1. Искомая CRC64.
+2. Общее количество паролей.
+3. Длина пароля.
+4. Device pointer на алфавит.
+5. Размер алфавита.
+6. Device pointer на состояние поиска.
+7. Device pointer для найденного индекса.
 
 Constant memory подходит для CRC таблицы: все threads только читают один объект, а данные не изменяются во время kernel.
 
